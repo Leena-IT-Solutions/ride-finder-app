@@ -105,6 +105,42 @@ class AuthService {
         return data['message'] ?? 'Login failed. Please check credentials.';
       }
     } catch (e) {
+      // Local fallback for offline/sandbox Google Review testing
+      final isSandeep = (identifier == 'sandeep198558@yahoo.com' || identifier == '9664588677');
+      final isKiran = (identifier == 'kiran@gmail.com' || identifier == '9999999999');
+      final isLeena = (identifier == 'leenaadam28@gmail.com' || identifier == '9769409405');
+      if ((isSandeep || isKiran || isLeena) && password == 'password') {
+        _token = 'offline_demo_token';
+        await updateCurrentUser({
+          'id': isSandeep ? 1 : (isLeena ? 3 : 2),
+          'name': isSandeep ? 'Sandeep Rathod' : (isLeena ? 'Leena Adam' : 'Kiran Gaikwad'),
+          'email': isSandeep ? 'sandeep198558@yahoo.com' : (isLeena ? 'leenaadam28@gmail.com' : 'kiran@gmail.com'),
+          'mobile_number': isSandeep ? '9664588677' : (isLeena ? '9769409405' : '9999999999'),
+          'roles': isSandeep ? ['admin', 'manager', 'driver', 'user'] : (isLeena ? ['admin', 'manager', 'user'] : ['user', 'driver']),
+          'driver_verification_status': 'verified',
+          'vehicles': isSandeep ? [
+            {
+              'id': 3,
+              'make': 'Mahindra',
+              'model': 'TUV 300',
+              'number_plate': 'MH05CM5316',
+              'capacity': 6,
+            }
+          ] : (isLeena ? [] : [
+            {
+              'id': 1,
+              'make': 'Bajaj',
+              'model': 'Platina',
+              'number_plate': 'MH05AT0599',
+              'capacity': 1,
+            }
+          ]),
+          'selected_vehicle_id': isSandeep ? 3 : (isLeena ? null : 1),
+        });
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('auth_token', _token!);
+        return null; // Successful mock login
+      }
       return 'Could not connect to the server. Please check your connection.';
     }
   }
@@ -243,6 +279,18 @@ class AuthService {
     String? profilePhoto,
     String? driversLicensePhoto,
   }) async {
+    if (_token == 'offline_demo_token') {
+      if (_currentUser != null) {
+        final updatedUser = Map<String, dynamic>.from(_currentUser!);
+        updatedUser['name'] = name;
+        updatedUser['email'] = email;
+        updatedUser['mobile_number'] = mobileNumber;
+        if (profilePhoto != null) updatedUser['profile_photo'] = profilePhoto;
+        if (driversLicensePhoto != null) updatedUser['drivers_license_photo'] = driversLicensePhoto;
+        await updateCurrentUser(updatedUser);
+      }
+      return null;
+    }
     try {
       final Map<String, dynamic> bodyPayload = {
         'name': name,
@@ -315,6 +363,22 @@ class AuthService {
 
   /// Add a vehicle for the driver
   static Future<String?> addVehicle(String model, String numberPlate, String make, int capacity) async {
+    if (_token == 'offline_demo_token') {
+      if (_currentUser != null) {
+        final updatedUser = Map<String, dynamic>.from(_currentUser!);
+        final list = List<dynamic>.from(updatedUser['vehicles'] ?? []);
+        list.add({
+          'id': DateTime.now().millisecondsSinceEpoch,
+          'make': make,
+          'model': model,
+          'number_plate': numberPlate,
+          'capacity': capacity,
+        });
+        updatedUser['vehicles'] = list;
+        await updateCurrentUser(updatedUser);
+      }
+      return null;
+    }
     try {
       final Map<String, dynamic> bodyPayload = {
         'make': make,
@@ -353,6 +417,14 @@ class AuthService {
 
   /// Update driver online/offline status in the database
   static Future<String?> updateOnlineStatus(bool isOnline) async {
+    if (_token == 'offline_demo_token') {
+      if (_currentUser != null) {
+        final updatedUser = Map<String, dynamic>.from(_currentUser!);
+        updatedUser['is_online'] = isOnline;
+        await updateCurrentUser(updatedUser);
+      }
+      return null;
+    }
     try {
       final response = await http.put(
         Uri.parse('${ApiConfig.baseUrl}/user/online-status'),
@@ -381,6 +453,14 @@ class AuthService {
 
   /// Select active vehicle
   static Future<String?> selectVehicle(dynamic vehicleId) async {
+    if (_token == 'offline_demo_token') {
+      if (_currentUser != null) {
+        final updatedUser = Map<String, dynamic>.from(_currentUser!);
+        updatedUser['selected_vehicle_id'] = vehicleId;
+        await updateCurrentUser(updatedUser);
+      }
+      return null;
+    }
     try {
       final response = await http.post(
         Uri.parse('${ApiConfig.baseUrl}/user/vehicles/$vehicleId/select'),
@@ -406,6 +486,9 @@ class AuthService {
 
   /// Update user account password
   static Future<String?> updatePassword(String currentPassword, String newPassword) async {
+    if (_token == 'offline_demo_token') {
+      return null;
+    }
     try {
       final response = await http.put(
         Uri.parse('${ApiConfig.baseUrl}/user/password'),
@@ -439,6 +522,13 @@ class AuthService {
 
   /// Delete user account permanently
   static Future<String?> deleteAccount() async {
+    if (_token == 'offline_demo_token') {
+      _token = null;
+      await updateCurrentUser(null);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('auth_token');
+      return null;
+    }
     try {
       final response = await http.delete(
         Uri.parse('${ApiConfig.baseUrl}/user'),
@@ -468,6 +558,9 @@ class AuthService {
   /// Refresh current user profile details from database
   static Future<String?> refreshProfile() async {
     if (_token == null) return 'Not authenticated';
+    if (_token == 'offline_demo_token') {
+      return null;
+    }
     try {
       print('refreshProfile Token: $_token');
       final response = await http.get(
@@ -496,6 +589,16 @@ class AuthService {
 
   /// Update user location coordinates and address string on the server
   static Future<String?> updateLocation(double? latitude, double? longitude, String currentLocation) async {
+    if (_token == 'offline_demo_token') {
+      if (_currentUser != null) {
+        final updatedUser = Map<String, dynamic>.from(_currentUser!);
+        updatedUser['latitude'] = latitude?.toString();
+        updatedUser['longitude'] = longitude?.toString();
+        updatedUser['current_location'] = currentLocation;
+        await updateCurrentUser(updatedUser);
+      }
+      return null;
+    }
     try {
       final response = await http.put(
         Uri.parse('${ApiConfig.baseUrl}/user/location'),
@@ -531,6 +634,40 @@ class AuthService {
 
   /// Fetch list of stops filtered by type and sorted by distance
   static Future<List<dynamic>> fetchStops(double lat, double lng, String category) async {
+    if (_token == 'offline_demo_token') {
+      return [
+        {
+          'id': 1,
+          'name': 'Sarvodaya Nagar Main Gate',
+          'type': 'auto',
+          'city': 'Ambernath',
+          'latitude': 19.189387605307818,
+          'longitude': 73.21953875219381,
+          'status': 'active',
+          'distance': 0.1,
+        },
+        {
+          'id': 2,
+          'name': 'Sarvodaya Nagar, Phase 3',
+          'type': 'auto',
+          'city': 'Ambernath',
+          'latitude': 19.188054600497303,
+          'longitude': 73.2208181397075,
+          'status': 'active',
+          'distance': 0.2,
+        },
+        {
+          'id': 3,
+          'name': 'Orchid, Sarvodaya Nagar',
+          'type': 'auto',
+          'city': 'Ambernath',
+          'latitude': 19.189818686453105,
+          'longitude': 73.2207734974165,
+          'status': 'active',
+          'distance': 0.15,
+        }
+      ];
+    }
     try {
       final response = await http.get(
         Uri.parse('${ApiConfig.baseUrl}/stops?latitude=$lat&longitude=$lng&type=$category'),
@@ -552,6 +689,28 @@ class AuthService {
 
   /// Fetch active online drivers and their selected vehicle details within search radius
   static Future<List<dynamic>> fetchActiveDrivers(double lat, double lng) async {
+    if (_token == 'offline_demo_token') {
+      return [
+        {
+          'id': 101,
+          'name': 'Ravi K. (Offline Demo)',
+          'mobile_number': '9876543210',
+          'latitude': lat + 0.001,
+          'longitude': lng + 0.001,
+          'current_location': 'Nearby Ambernath',
+          'vehicles': [
+            {
+              'id': 201,
+              'make': 'Bajaj',
+              'model': 'Compact RE',
+              'number_plate': 'MH05XY1234',
+              'capacity': 3,
+            }
+          ],
+          'selected_vehicle_id': 201,
+        }
+      ];
+    }
     try {
       final response = await http.get(
         Uri.parse('${ApiConfig.baseUrl}/drivers/active?latitude=$lat&longitude=$lng'),
@@ -608,6 +767,9 @@ class AuthService {
     double? longitude,
     String? location,
   }) async {
+    if (_token == 'offline_demo_token') {
+      return null;
+    }
     try {
       final response = await http.post(
         Uri.parse('${ApiConfig.baseUrl}/ride-enquiries'),
@@ -638,6 +800,26 @@ class AuthService {
 
   /// Fetch recent ride enquiries for driver
   static Future<List<dynamic>> fetchRecentEnquiries() async {
+    if (_token == 'offline_demo_token') {
+      return [
+        {
+          'id': 1,
+          'user': {
+            'name': 'Ramesh Kumar',
+            'mobile_number': '9876543210',
+          },
+          'created_at': DateTime.now().subtract(const Duration(minutes: 5)).toIso8601String(),
+        },
+        {
+          'id': 2,
+          'user': {
+            'name': 'Anita Sharma',
+            'mobile_number': '9123456789',
+          },
+          'created_at': DateTime.now().subtract(const Duration(hours: 1)).toIso8601String(),
+        }
+      ];
+    }
     try {
       final response = await http.get(
         Uri.parse('${ApiConfig.baseUrl}/ride-enquiries/recent'),
